@@ -11,7 +11,8 @@
 ![License: GPLv3](https://img.shields.io/badge/license-GPLv3-blue)
 
 [Highlights](#highlights) · [How it works](#how-it-works) · [Quick start](#quick-start) · [Playing](#playing) ·
-[Compatibility](#compatibility) · [Roadmap](#roadmap) · [Troubleshooting](#troubleshooting)
+[Streaming from a Windows PC](#streaming-from-a-windows-pc) · [Compatibility](#compatibility) · [Roadmap](#roadmap) ·
+[Troubleshooting](#troubleshooting)
 
 </div>
 
@@ -36,6 +37,8 @@
 - **Self-healing adapter.** The bridge resets the USB adapter before hosting, finds it again whatever its number, and
   restarts after a disconnect.
 - **Not tied to one game.** Each game supplies its own passphrase and ID in `config.toml`.
+- **Or play on a stronger PC.** Ryujinx can run on a Windows PC and stream to a Steam Deck with Moonlight, while the
+  bridge and adapter stay on the Deck next to the Switch.
 
 ## How it works
 
@@ -63,7 +66,8 @@ and membership are translated. Game traffic passes through unchanged.
 | --- | --- |
 | **Computer** | A Linux PC with Python 3.11 or later. A Steam Deck works. |
 | **Adapter** | A USB Wi-Fi adapter with monitor mode and injection, and a Linux driver. See [Tested with](#tested-with). |
-| **Emulator** | Ryujinx with `ldn_mitm` mode. Ryubing 1.3.3 is the tested build; 1.4.0 has worked for a Link Trade. |
+| **Emulator** | Ryujinx with `ldn_mitm` mode. Ryubing 1.3.3 is the tested build; 1.4.0 has worked for Link Trades. |
+| **Optional** | A Windows PC to run Ryujinx on instead, streamed to the Linux PC. See [Streaming from a Windows PC](#streaming-from-a-windows-pc). |
 | **Game and keys** | Your own, dumped from your own Switch running custom firmware, with compatible updates on both sides |
 | **Once per game** | The .NET 9 SDK, to capture the game's local wireless passphrase |
 
@@ -161,6 +165,27 @@ game = "~/Games/your-game.nsp"       # empty opens the emulator's game list
 
 </details>
 
+## Streaming from a Windows PC
+
+An alternative for games that run slowly on a Steam Deck: Ryujinx runs on a Windows PC elsewhere on the home network,
+and Moonlight streams it to the Deck. The bridge and its USB adapter stay on the Deck next to the Switch, and only
+Ryujinx's network traffic crosses the home network.
+
+```
+ Switch ~~~> USB adapter <-> LDN Bridge (Steam Deck) <==home network==> helper <-> Ryujinx (Windows PC)
+                                  Steam Deck screen  <==== Moonlight stream ====  Ryujinx (Windows PC)
+```
+
+1. Set up the bridge on the Deck as above. Ryujinx doesn't need to be installed there.
+2. On the PC: Python 3, `wintun.dll` next to `windows\ldn_tunnel.py`, SSH to the Deck with a key, and a streaming host
+   for Moonlight (Sunshine, Apollo or a fork) with an app that runs a small launcher as administrator.
+3. On the Deck: Moonlight paired with the PC, and the PC's address under `[stream]` in `config.toml`.
+4. Run **Stream with LDN Bridge** on the Deck. It asks who hosts, starts the bridge, and opens the stream. Ryujinx
+   starts fullscreen on the PC. Closing it ends the stream and stops the bridge.
+
+Tested with the emulator hosting: a Union Circle the Switch joined, and a Link Trade with a code that connected in
+about 2 seconds. [Windows setup](docs/WINDOWS.md) has every step, including running it without a stream.
+
 ## Compatibility
 
 | | Host mode (default) | Join mode |
@@ -187,12 +212,12 @@ mode, compatible updates on both sides, and the right session ID. [Testing notes
 
 | | |
 | --- | --- |
-| **Game** | Pokémon Scarlet on a Steam Deck, with Pokémon Violet on a Switch 2 |
-| **Works** | Union Circle hosted by either console, with trades, Tera Raids, Link Battles, encounters from the other version, picnics and Blueberry Quests. The Poké Portal's Tera Raid search, hosted by either console. The Poké Portal's Link Trade with a code, in host mode. |
+| **Games** | Pokémon Scarlet on a Steam Deck, with Pokémon Violet on a Switch 2. Pokémon Legends: Z-A on both. |
+| **Works** | Union Circle hosted by either console, with trades, Tera Raids, Link Battles, encounters from the other version, picnics and Blueberry Quests. The Poké Portal's Tera Raid search, hosted by either console. The Poké Portal's Link Trade with a code, in host mode. Z-A: Link Trade with a code, in host mode. |
 | **Doesn't work** | In host mode, joining a raid the Switch hosts outside Union Circle: host it on the emulator, or choose **Switch hosts**. |
 | **Computer** | Steam Deck on SteamOS 3.9.5 |
 | **Adapter** | Alfa AWUS036ACM Long-Range Dual-Band AC1200 USB 3.0 (MT7612U chip) |
-| **Emulator** | Ryujinx 1.3.3, and 1.4.0 for a Link Trade |
+| **Emulator** | Ryujinx 1.3.3, and 1.4.0 for Link Trades in both games. Ryujinx 1.4.0 for Windows, streamed to the Deck, for a Union Circle and a Z-A Link Trade. |
 
 Everything else is untested, including Link Trade without a code, other games, the original Switch, and other Linux
 computers. [Testing notes](docs/TESTING.md#tested-so-far) has the full list.
@@ -200,13 +225,12 @@ computers. [Testing notes](docs/TESTING.md#tested-so-far) has the full list.
 ## Roadmap
 
 - **Longer sessions.** A full Link Battle and a 30-minute session in host mode.
-- **Pokémon Legends: Z-A.** Planned: find out which local wireless play the Switch 1 version offers, capture its
-  passphrase and ID, and test it through the bridge. It needs Ryujinx 1.4.0, the first version that runs its local
-  play. Not tested yet.
 - **One mode for everything.** Let the bridge switch between hosting and joining by itself, which needs a network
   interface that stays in place while the adapter changes role.
 - **Steam Deck polish.** Keep the Deck's built-in Wi-Fi connected in Game Mode with the adapter plugged in at boot, and
   stop Ryujinx crashing when it hosts during join mode.
+- **Ryujinx on a Windows PC.** Hosting from the PC works (see [Streaming from a Windows PC](#streaming-from-a-windows-pc)).
+  Left: joining a session the Switch hosts, raids, and longer sessions.
 - **Later.** Other Linux computers, Ryujinx on Windows through WSL 2 (working, but paused), other emulators and other
   games.
 
@@ -277,7 +301,7 @@ scripts/          deploy and run helpers for working from Windows (Git Bash)
 docs/             setup, testing notes, plan, design, protocol notes and milestones
 docs/patches/     Ryujinx 1.3.3 and 1.4.0 patches for capturing a game's passphrase
 tests/            unit tests
-windows/, wsl/    Ryujinx on Windows through WSL 2 (works, but paused; see docs/WSL.md)
+windows/, wsl/    Ryujinx on Windows, with the bridge in WSL 2 (docs/WSL.md) or on a Linux computer (docs/WINDOWS.md)
 CLAUDE.md         project rules and context for Claude Code
 ```
 

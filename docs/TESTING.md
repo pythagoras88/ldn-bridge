@@ -14,7 +14,7 @@ setup under [Tested so far](#tested-so-far) has been tried.
 ### What each game needs
 
 - **Its own passphrase.** Capture it once with `docs/SETUP.md`, section 4.
-- **The right session ID.** The bridge always sends the emulator `-1`, which is what the tested game uses. If the `lcid=`
+- **The right session ID.** The bridge always sends the emulator `-1`, which is what both tested games use. If the `lcid=`
   value in `~/ldn-passphrase.txt` isn't `ffffffffffffffff`, the session stays hidden until
   `EMULATOR_LOCAL_COMMUNICATION_ID` in `src/ldn_bridge/convert.py` is changed to that value.
 - **Its ID, for host mode.** `local_communication_id` under `[game]` in `config.toml`. `scan` shows it while a Switch
@@ -103,6 +103,19 @@ network details.
 | Deck's built-in Wi-Fi while in Game Mode | Fails | With the USB adapter plugged in at boot, the built-in Wi-Fi stayed disconnected for the whole session. The bridge wasn't affected. See M5 in `docs/MILESTONES.md`. |
 | Windows 11 with WSL 2: scan and join | Works | Bridge only, no emulator. Same adapter passed through by usbipd-win. See `docs/WSL.md`. |
 | Windows 11 with WSL 2: emulator on Windows | Works | Ryujinx 1.3.3 for Windows joined Union Circle through `windows/ldn_tunnel.py`. Range was much shorter than on the Deck, and the session dropped. See W2 in `docs/MILESTONES.md`. |
+| Ryujinx on Windows hosts, bridge on a Steam Deck | Works | Ryujinx 1.4.0 for Windows hosted Union Circle and the Switch joined, with the bridge on the Deck over the home network (`docs/WINDOWS.md`). A Pokémon Legends: Z-A Link Trade with a code worked this way too: the Switch joined about 2 s after the PC's first hosting turn. Trades and raids in Scarlet not tried yet. See W3 and W4 in `docs/MILESTONES.md`. |
+| Ryujinx on Windows hosts, bridge in WSL | Untested | Same code as above, over 127.0.0.1. |
+| Streaming Ryujinx to the Deck with Moonlight while the bridge runs there | Works | `deck/stream.sh` (Stream with LDN Bridge), for the Union Circle join and the Z-A Link Trade above. The Deck's Wi-Fi carried the stream and the game traffic. |
+
+**Game:** Pokémon Legends: Z-A on the Steam Deck in Ryujinx 1.4.0, with Z-A on a Switch 2. Its only local play is
+Link Trade. Both sides had the same update (app version 6 in their local play).
+
+| Feature | Status | Notes |
+| --- | --- | --- |
+| Seeing the Switch's Link Trade search | Works | `scan` listed it as protocol 1, scene 1, with a new session for each of the Switch's hosting turns. The search shows **Nearby Players: Search via local communication**. |
+| Passphrase capture with the 1.4.0 patch | Works | The capture build recorded a 64-byte passphrase and session ID `-1` (`lcid=ffffffffffffffff`) while the emulator searched, so `convert.py` needed no change. |
+| Link Trade with a code, emulator hosts | Works | Play with LDN Bridge in host mode with Z-A's `local_communication_id` and passphrase. The Switch joined about 3 s after the emulator's first hosting turn, and the trade finished. A trade back in the same session finished too. Z-A has no other local play. |
+| Link Trade, Switch hosts (join mode) | Untested | Link Trade searches take turns hosting, which join mode can't follow. Use host mode. |
 
 **Everything else is untested:** any other game, the original Switch, any Linux computer other than a Steam Deck, and
 any adapter other than the Alfa AWUS036ACM. Emulator hosting has only been tried with Union Circle and one Tera Raid.

@@ -5,6 +5,8 @@
 #   deck/bridge.sh watch   start and show progress; closing the window stops the bridge
 # The mode comes from [launch] mode in config.toml: "host" (default: the emulator hosts and the Switch joins) or
 # "join" (the Switch hosts). LDN_MODE=host or LDN_MODE=join overrides it.
+# LDN_WINDOWS=1: the emulator runs on a Windows PC on the home network, linked by windows/ldn_tunnel.py
+# (docs/WINDOWS.md). windows/play.ps1 starts the bridge this way over SSH.
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 UNIT=ldn-bridge
@@ -17,6 +19,9 @@ case "${MODE:-host}" in
   join) COMMAND="switch-hosts --no-wait" ;;
   *) echo "Unknown mode '$MODE'. Use host, join or ask." >&2; exit 2 ;;
 esac
+if [ "${LDN_WINDOWS:-0}" = 1 ]; then
+  COMMAND="$COMMAND --windows"
+fi
 
 stop() {
   # SIGINT, not SIGTERM: the ldn library removes its interface on the way out.

@@ -9,7 +9,8 @@ games in the Roadmap.
 The bridge runs on Linux with a **USB Wi-Fi adapter** that supports monitor mode + injection. It's tested on a **Steam
 Deck** (SteamOS = Arch Linux) with an Alfa AWUS036ACM (MT7612U). Other Linux computers should work but are untested. It
 uses kinnay's `ldn` Python library to speak Nintendo's real over-the-air LDN protocol, and speaks the ldn_mitm LAN
-protocol to the emulator, which must run on the same computer. `deck/` and the `deck` SSH alias are named after the first
+protocol to the emulator, which runs on the same computer, or on a Windows PC on the home network through
+`windows/ldn_tunnel.py` (`docs/WINDOWS.md`). `deck/` and the `deck` SSH alias are named after the first
 test machine, and "the Deck" below means whichever Linux computer is in use.
 
 Read `docs/DESIGN.md` before changing architecture. `docs/PLAN.md` has what's finished and what's left, in order.
@@ -21,9 +22,16 @@ Ryujinx on a Steam Deck only, so don't start work on other platforms or emulator
   Circle and a Poké Portal raid search. M6 too: the emulator hosts Union Circle and the Switch joins, trades and raids.
 - Link Trade works through `bridge emulator-hosts`: the emulator's hosting turns reach the Switch, and a search takes
   about 14 s.
+- A second game works: Pokémon Legends: Z-A's Link Trade, on Ryujinx 1.4.0 in host mode, with only its own passphrase
+  and ID in `config.toml`. It also uses session ID `-1`.
+- Ryujinx for Windows hosting through the bridge on the Deck, streamed to the Deck with Moonlight (`deck/stream.sh`),
+  works for a Union Circle and a Z-A Link Trade. See `docs/WINDOWS.md`.
 - Don't restart the bridge while the emulator's game is in local play: Ryujinx crashes when `ldn` goes away.
 - Emulator hosting (`bridge emulator-hosts`) resets the adapter first, because a joined session leaves a key in the
   MT7612U's chip that garbles the Switch's broadcasts. Tested: hosting right after a joined session works.
+- Ryujinx on a Windows PC works with the bridge on the Deck (W3, W4): Ryujinx 1.4.0 for Windows hosted Union Circle and
+  the Switch joined, streamed to the Deck with Moonlight (`deck/stream.sh`, `play.ps1 -Bridge running`). Trades, raids,
+  Link Trade, joining a Switch's session this way and the WSL variant of hosting are untested.
 - Untested: everything else, including other games, the original Switch and other Linux computers.
   `docs/TESTING.md` has what each game needs and what can stop it.
 - The project is licensed GPLv3 and lives at `pythagoras88/ldn-bridge` on GitHub. Write everything here for public
@@ -82,7 +90,7 @@ anything from the docs' examples: check the phy, MAC, paths and versions on thei
 - `.venv/bin/python` must stay a symlink to `python3`. Only `python3` has the capabilities; `deck/setup.sh` handles this.
 - A game's passphrase is required: an empty one times out at authentication. Each game has its own, and `config.toml`
   holds one at a time.
-- The tested game uses session ID `-1` on the emulator and ldn_mitm mode doesn't resolve it, so `convert.py` always sends
+- Both tested games use session ID `-1` on the emulator and ldn_mitm mode doesn't resolve it, so `convert.py` always sends
   `-1` as `EMULATOR_LOCAL_COMMUNICATION_ID`. Another game may need its real ID, so make this per-game before relying on it.
 - Steam shortcuts run `deck/play.sh` with no arguments, so keep that working. The game and the mode (`host` by
   default, or `join`) come from `[launch]` in `config.toml`; `LDN_MODE` overrides the mode. Host mode needs
@@ -106,6 +114,12 @@ anything from the docs' examples: check the phy, MAC, paths and versions on thei
   logged in on the Deck; `deck/usb_access.sh` adds a udev rule otherwise). A `switch-hosts` session leaves the key; a
   hosting session doesn't. The
   chip also passes correctly decrypted frames to monitor interfaces with the Protected bit set.
+- Ryujinx for Windows exits when run as administrator, and the Windows helper needs administrator rights.
+  `windows/play.ps1` starts Ryujinx through a one-off scheduled task with `-RunLevel Limited`.
+- On Windows, a socket on the LAN address (or 127.0.0.1) can't reach the LDN Bridge adapter's address: only one on
+  the same adapter can. `ldn_tunnel.set_address` adds `.254` with SkipAsSource for the helper's Scan and Connect.
+- The ldn library's `ldn` interface has MTU 1400. The bridge sends it to the Windows helper in CONFIG, which sets the
+  LDN Bridge adapter to match; at 1500, a full-size packet from Ryujinx crashed the bridge (`Errno 90`).
 - `tcpdump` needs sudo. To watch game traffic, use a raw `AF_PACKET` socket on `ldn` from `.venv/bin/python3`.
 - Claude Code's auto mode may refuse to run `dotnet publish` on downloaded source. If it does, don't work around it:
   give the user the command to run.
@@ -124,13 +138,17 @@ anything from the docs' examples: check the phy, MAC, paths and versions on thei
   Pure Python, unit-tested.
 - `src/ldn_bridge/emulator_link.py` — ldn_mitm client: sends Scan and Connect to the emulator from `127.0.0.1` (trio).
 - `src/ldn_bridge/__main__.py` — CLI: `keys-check`, `scan`, `join`, `host-test`, `mitm-scan`, `mitm-fake-host`, `bridge`.
-- `deck/` — Deck-side scripts: setup, `bridge.sh` (background service), `play.sh` (bridge plus game) and shortcuts.
+- `deck/` — Deck-side scripts: setup, `bridge.sh` (background service), `play.sh` (bridge plus game), `stream.sh`
+  (bridge for a Windows PC plus a Moonlight stream of it, `[stream]` in `config.toml`), `ask_mode.sh` and shortcuts.
 - `scripts/` — Windows-side deploy/run helpers.
 - `wsl/` — WSL 2 on Windows: building and loading the MT7612U driver, and `bridge_windows.sh`. See `docs/WSL.md`.
-- `windows/ldn_tunnel.py` — runs on Windows as Admin: a Wintun adapter for Ryujinx, relayed to the bridge in WSL.
-  `windows/play.ps1` is the one-click launcher for the whole Windows setup.
-  Keeps its own copy of the `tunnel_proto.py` framing.
-- `src/ldn_bridge/windows_link.py` — the WSL end of that relay (`bridge switch-hosts --windows`). Linux only.
+- `windows/ldn_tunnel.py` — runs on Windows as Admin: a Wintun adapter for Ryujinx, relayed to the bridge in WSL or
+  on a Linux computer on the home network (`--bridge`, `docs/WINDOWS.md`). When Ryujinx hosts, it also sends the
+  bridge's Scan and Connect to Ryujinx. `windows/play.ps1` is the one-click launcher (`-Mode ask|host|join`,
+  `-Bridge wsl|deck|running`). Keeps its own copy of the `tunnel_proto.py` framing; `tests/test_windows_relay.py` checks they
+  match.
+- `src/ldn_bridge/windows_link.py` — the Linux end of that relay (`bridge switch-hosts|emulator-hosts --windows`,
+  `LDN_WINDOWS=1 deck/bridge.sh`). Linux only.
 - `src/ldn_bridge/packets.py`, `tunnel_proto.py` — Ethernet/ARP/IPv4 helpers and the relay's framing. Pure Python,
   unit-tested.
 - `scripts/wsl_sync.sh` — copies the project into WSL, like `deploy.sh` does for the Deck.

@@ -1,15 +1,17 @@
-"""Run ON WINDOWS as Administrator: give Ryujinx a network adapter on the bridge's LDN network (docs/WSL.md, W2).
+"""Run ON WINDOWS as Administrator: give Ryujinx a network adapter on the bridge's LDN network.
 
-Creates a Wintun adapter called "LDN Bridge", sets it to the address the bridge in WSL was given by the Switch, and
-passes its IPv4 packets to and from the bridge over 127.0.0.1, which WSL forwards. The adapter is removed again when
-this stops (Ctrl+C).
+Creates a Wintun adapter called "LDN Bridge", sets it to the address the bridge gives it, and passes its IPv4 packets
+to and from the bridge. The bridge runs in WSL on this PC (the default, over 127.0.0.1, which WSL forwards:
+docs/WSL.md), or on another Linux computer on the home network, such as a Steam Deck next to the Switch (--bridge:
+docs/WINDOWS.md). When Ryujinx hosts, the bridge also reaches Ryujinx's ldn_mitm control plane through this helper. The
+adapter is removed again when this stops (Ctrl+C).
 
 Needs wintun.dll (amd64) from wintun.net next to this file, and Python 3 for Windows. Also, once:
 - adds a Windows Firewall rule allowing inbound traffic on that adapter only, so the Switch can reach Ryujinx;
 - sets Ryujinx's multiplayer Mode to ldn_mitm, its Network Interface to the adapter, and Guest Internet Access off,
   in %APPDATA%\\Ryujinx\\Config.json (close Ryujinx first).
 
-    python windows\\ldn_tunnel.py [--dll PATH] [--ryujinx-config PATH] [--port 11453]
+    python windows\\ldn_tunnel.py [--bridge HOST] [--dll PATH] [--ryujinx-config PATH] [--port 11453]
 """
 from __future__ import annotations
 
@@ -18,6 +20,7 @@ import ctypes
 import ctypes.wintypes as wt
 import json
 import os
+import select
 import socket
 import struct
 import subprocess
@@ -36,8 +39,12 @@ LDN_MITM = 2  # Ryujinx's MultiplayerMode: Disabled, LdnRyu, LdnMitm
 INFINITE = 0xFFFFFFFF
 
 # Same framing as src/ldn_bridge/tunnel_proto.py: 1-byte type, 2-byte big-endian length, payload.
-CONFIG, PACKET = 1, 2
+CONFIG, PACKET, SCAN, SCAN_RESULT, STATION_OPEN, STATION_CLOSED = 1, 2, 3, 4, 5, 6
 HEADER = struct.Struct("!BH")
+MITM_PORT = 11452  # Ryujinx's ldn_mitm port
+SCAN_SECONDS = 0.25  # as SCAN_SECONDS in src/ldn_bridge/bridge.py
+# An ldn_mitm Scan packet, as src/ldn_bridge/mitm_proto.py makes it: magic, type 0, not compressed, no payload.
+SCAN_PACKET = struct.pack("<IBBHH2x", 0x11451400, 0, 0, 0, 0)
 
 # Windows' own chatter that shouldn't go onto the Switch's network.
 NOISY_UDP_PORTS = {137, 138, 1900, 3702, 5353, 5355}
@@ -161,12 +168,28 @@ def point_ryujinx(config_path: Path, interface_id: str) -> None:
         print(f"Set Ryujinx to Mode ldn_mitm and Network Interface '{ADAPTER}'. Restart Ryujinx if it's open.")
 
 
-def set_address(ip: str, prefix: int) -> None:
+def control_address(ip: str, prefix: int) -> str:
+    """This helper's own address on the adapter: the last host address of the LDN network (.254 in a /24). The LDN
+    network gives out addresses from .1 up, one per player, so this one stays free."""
+    network = struct.unpack("!I", socket.inet_aton(ip))[0] & ((0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF)
+    return socket.inet_ntoa(struct.pack("!I", network + (1 << (32 - prefix)) - 2))
+
+
+def set_address(ip: str, prefix: int, mtu: int = 1500) -> str:
+    """Give the adapter the emulator's address, and a second one for this helper. Windows only delivers to the
+    adapter's address from an address on the same adapter, and Ryujinx ignores control traffic from its own address.
+    The second address is never used as a source by anything else (SkipAsSource), so game traffic keeps the first."""
     mask = socket.inet_ntoa(struct.pack("!I", (0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF))
     netsh("interface", "ipv4", "set", "address", f"name={ADAPTER}", "source=static", f"address={ip}",
           f"mask={mask}", "gateway=none", "store=active")
-    netsh("interface", "ipv4", "set", "subinterface", ADAPTER, "mtu=1500", "store=active")
-    print(f"Adapter '{ADAPTER}' set to {ip}/{prefix}. Open local multiplayer in the game now.")
+    netsh("interface", "ipv4", "set", "subinterface", ADAPTER, f"mtu={mtu}", "store=active")
+    control = control_address(ip, prefix)
+    powershell(f"Set-NetIPInterface -InterfaceAlias '{ADAPTER}' -AddressFamily IPv4 -DadTransmits 0 "
+               f"-ErrorAction SilentlyContinue; "
+               f"New-NetIPAddress -InterfaceAlias '{ADAPTER}' -IPAddress {control} -PrefixLength {prefix} "
+               f"-SkipAsSource $true -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Out-Null")
+    print(f"Adapter '{ADAPTER}' set to {ip}/{prefix}, MTU {mtu}. Open local multiplayer in the game now.")
+    return control
 
 
 def wanted(packet: bytes) -> bool:
@@ -180,38 +203,165 @@ def wanted(packet: bytes) -> bool:
     return True
 
 
-def adapter_to_bridge(tun: Wintun, sock: socket.socket, stop: threading.Event) -> None:
-    while not stop.is_set():
-        packet = tun.receive()
-        if stop.is_set():
-            break
-        if wanted(packet):
+class Link:
+    """One connection to the bridge."""
+
+    def __init__(self, tun: Wintun, sock: socket.socket):
+        self.tun = tun
+        self.sock = sock
+        self.lock = threading.Lock()
+        self.stop = threading.Event()
+        # Where to talk to Ryujinx from: the helper's own address on the adapter, once CONFIG has set it
+        # (set_address). Until then, this end's address, which only works when Ryujinx is on another adapter.
+        self.source = sock.getsockname()[0]
+        self.emulator_ip: str | None = None
+        self.stations: dict[int, socket.socket] = {}
+
+    def send(self, kind: int, payload: bytes) -> None:
+        with self.lock:
+            self.sock.sendall(HEADER.pack(kind, len(payload)) + payload)
+
+    def adapter_to_bridge(self) -> None:
+        while not self.stop.is_set():
+            packet = self.tun.receive()
+            if self.stop.is_set():
+                break
+            if wanted(packet):
+                try:
+                    self.send(PACKET, packet)
+                except OSError:
+                    break
+
+    def bridge_to_adapter(self) -> None:
+        buf = bytearray()
+        while True:
+            ready, _, _ = select.select([self.sock], [], [], 1.0)  # wake up now and then, so Ctrl+C works on Windows
+            if not ready:
+                continue
+            data = self.sock.recv(65536)
+            if not data:
+                return
+            buf += data
+            while len(buf) >= HEADER.size:
+                kind, length = HEADER.unpack_from(buf)
+                if len(buf) < HEADER.size + length:
+                    break
+                payload = bytes(buf[HEADER.size:HEADER.size + length])
+                del buf[:HEADER.size + length]
+                self.handle(kind, payload)
+
+    def handle(self, kind: int, payload: bytes) -> None:
+        if kind == CONFIG:
+            self.emulator_ip = socket.inet_ntoa(payload[:4])
+            # The bridge's LDN interface takes smaller packets than Ethernet (1400 with the ldn library).
+            mtu = struct.unpack("!H", payload[5:7])[0] if len(payload) >= 7 else 1500
+            self.source = set_address(self.emulator_ip, payload[4], mtu)
+        elif kind == PACKET:
+            self.tun.send(payload)
+        elif kind == SCAN and payload:
+            threading.Thread(target=self.scan, args=(payload[0],), daemon=True).start()
+        elif kind == STATION_OPEN and len(payload) > 1:
+            threading.Thread(target=self.hold_station, args=(payload[0], payload[1:]), daemon=True).start()
+        elif kind == STATION_CLOSED and payload:
+            station = self.stations.pop(payload[0], None)
+            if station:
+                close_quietly(station)
+
+    def scan(self, seq: int) -> None:
+        """Send Scan to Ryujinx and pass on its answer, if any. The bridge decodes it."""
+        answer = b""
+        if self.emulator_ip:
             try:
-                sock.sendall(HEADER.pack(PACKET, len(packet)) + packet)
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                    s.bind((self.source, 0))
+                    s.settimeout(SCAN_SECONDS)
+                    s.sendto(SCAN_PACKET, (self.emulator_ip, MITM_PORT))
+                    answer, _ = s.recvfrom(65535)
             except OSError:
-                break
-
-
-def bridge_to_adapter(tun: Wintun, sock: socket.socket) -> None:
-    buf = bytearray()
-    while True:
+                pass  # no answer: Ryujinx isn't hosting
         try:
-            data = sock.recv(65536)
-        except socket.timeout:
-            continue  # wake up now and then, so Ctrl+C works on Windows
-        if not data:
-            return
-        buf += data
-        while len(buf) >= HEADER.size:
-            kind, length = HEADER.unpack_from(buf)
-            if len(buf) < HEADER.size + length:
-                break
-            payload = bytes(buf[HEADER.size:HEADER.size + length])
-            del buf[:HEADER.size + length]
-            if kind == CONFIG:
-                set_address(socket.inet_ntoa(payload[:4]), payload[4])
-            elif kind == PACKET:
-                tun.send(payload)
+            self.send(SCAN_RESULT, bytes([seq]) + answer)
+        except OSError:
+            pass
+
+    def hold_station(self, index: int, connect_packet: bytes) -> None:
+        """Connect a Switch to Ryujinx as station `index` and stay connected until either side hangs up."""
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        old = self.stations.pop(index, None)
+        if old:
+            close_quietly(old)
+        self.stations[index] = s
+        try:
+            s.bind((self.source, 0))
+            s.settimeout(5)
+            s.connect((self.emulator_ip or "0.0.0.0", MITM_PORT))
+            s.settimeout(None)
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            s.sendall(connect_packet)
+            print(f"Connected the Switch to Ryujinx as node {index}.")
+            while s.recv(8192):  # Ryujinx's SyncNetwork updates: nothing here needs them
+                pass
+        except OSError as e:
+            if self.stations.get(index) is s:
+                print(f"Ryujinx's connection for node {index} ended: {e}")
+        finally:
+            close_quietly(s)
+            if self.stations.get(index) is s:  # Ryujinx hung up, not the bridge
+                del self.stations[index]
+                try:
+                    self.send(STATION_CLOSED, bytes([index]))
+                except OSError:
+                    pass
+
+    def close(self) -> None:
+        self.stop.set()
+        stations = list(self.stations.values())
+        self.stations.clear()
+        for station in stations:
+            close_quietly(station)
+        close_quietly(self.sock)
+
+
+def close_quietly(s: socket.socket) -> None:
+    try:
+        s.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+    s.close()
+
+
+def forward_join_port(bridge: str) -> None:
+    """When the Switch hosts, the bridge tells Ryujinx to connect to 127.0.0.1:11452. WSL forwards that port to the
+    bridge by itself. For a bridge on another computer, forward it from here."""
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        server.bind(("127.0.0.1", MITM_PORT))
+    except OSError as e:
+        print(f"Couldn't listen on 127.0.0.1:{MITM_PORT} ({e}). Joining a session the Switch hosts won't work.")
+        return
+    server.listen(4)
+    while True:
+        client, _ = server.accept()
+        try:
+            upstream = socket.create_connection((bridge, MITM_PORT), timeout=5)
+            upstream.settimeout(None)
+        except OSError as e:
+            print(f"Couldn't reach the bridge on port {MITM_PORT}: {e}")
+            client.close()
+            continue
+        for a, b in ((client, upstream), (upstream, client)):
+            a.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            threading.Thread(target=pump, args=(a, b), daemon=True).start()
+
+
+def pump(src: socket.socket, dst: socket.socket) -> None:
+    try:
+        while data := src.recv(65536):
+            dst.sendall(data)
+    except OSError:
+        pass
+    close_quietly(src)
+    close_quietly(dst)
 
 
 def exit_with(pid: int) -> None:
@@ -226,11 +376,13 @@ def exit_with(pid: int) -> None:
 
 def main() -> None:
     here = Path(__file__).resolve().parent
-    ap = argparse.ArgumentParser(description="Give Ryujinx on Windows a link to the LDN bridge in WSL.")
+    ap = argparse.ArgumentParser(description="Give Ryujinx on Windows a link to the LDN bridge.")
+    ap.add_argument("--bridge", default="127.0.0.1",
+                    help="the computer running the bridge (default: 127.0.0.1, the bridge in WSL on this PC)")
     ap.add_argument("--dll", type=Path, default=here / "wintun.dll", help="path to wintun.dll (amd64)")
     ap.add_argument("--ryujinx-config", type=Path,
                     default=Path(os.environ.get("APPDATA", "")) / "Ryujinx" / "Config.json")
-    ap.add_argument("--port", type=int, default=11453, help="the bridge's relay port in WSL")
+    ap.add_argument("--port", type=int, default=11453, help="the bridge's relay port")
     ap.add_argument("--exit-with", type=int, metavar="PID", help="stop when this process exits")
     args = ap.parse_args()
 
@@ -246,24 +398,25 @@ def main() -> None:
     try:
         allow_inbound()
         point_ryujinx(args.ryujinx_config, adapter_id())
-        print(f"Adapter '{ADAPTER}' is up. Waiting for the bridge in WSL on 127.0.0.1:{args.port}... (Ctrl+C stops)")
+        if args.bridge not in ("127.0.0.1", "localhost"):
+            threading.Thread(target=forward_join_port, args=(args.bridge,), daemon=True).start()
+        print(f"Adapter '{ADAPTER}' is up. Waiting for the bridge at {args.bridge}:{args.port}... (Ctrl+C stops)")
         while True:
             try:
-                sock = socket.create_connection(("127.0.0.1", args.port), timeout=5)
+                sock = socket.create_connection((args.bridge, args.port), timeout=5)
             except OSError:
                 time.sleep(2)
                 continue
-            sock.settimeout(1.0)
+            sock.settimeout(None)
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             print("Connected to the bridge.")
-            stop = threading.Event()
-            threading.Thread(target=adapter_to_bridge, args=(tun, sock, stop), daemon=True).start()
+            link = Link(tun, sock)
+            threading.Thread(target=link.adapter_to_bridge, daemon=True).start()
             try:
-                bridge_to_adapter(tun, sock)
+                link.bridge_to_adapter()
             except OSError:
                 pass
-            stop.set()
-            sock.close()
+            link.close()
             print("The bridge disconnected. Waiting for it to come back...")
     except KeyboardInterrupt:
         pass

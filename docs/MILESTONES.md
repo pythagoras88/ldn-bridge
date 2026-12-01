@@ -190,6 +190,11 @@ compatibility notes.
   - 2026-11-30: a Link Trade worked with Ryujinx 1.4.0 on the Deck, started from the Play with LDN Bridge shortcut.
     1.4.0's ldn_mitm code is unchanged from 1.3.3, and the bridge needed no change. The first try failed because the
     USB hub holding the adapter disconnected, not because of 1.4.0.
+  - 2026-12-01: a second game works. Pokémon Legends: Z-A, whose only local play is Link Trade, traded between Ryujinx
+    1.4.0 on the Deck and a Switch 2. `scan` saw the Switch's search as protocol 1, scene 1, game ID
+    `0x0100f43008c44000`, a new session for each hosting turn. The 1.4.0 capture build recorded its passphrase and
+    session ID `-1` on the first search. In host mode the Switch joined about 3 s after the emulator's first hosting
+    turn, and the trade finished, then a trade back in the same session. No code changed: only `config.toml` (passphrase, game ID and `[launch] game`).
 
 ## Windows through WSL
 - [x] **W1 Radio from WSL** — the adapter, passed through by `usbipd-win`, scans and joins a Switch's session from WSL 2.
@@ -205,3 +210,24 @@ compatibility notes.
   2026-11-06: Ryujinx 1.3.3 for Windows, Scarlet 4.0.0, joined the Switch 2's Union Circle session this way and
   worked. Then the Switch dropped the bridge (reason 6) and it couldn't hear the Switch again: range was much shorter
   than on the Deck, with the adapter in a PC's front USB port. Transmit power was 20 dBm, as on the Deck.
+- [x] **W3 Emulator on Windows hosts** — `bridge emulator-hosts --windows`. Ryujinx listens only on its LDN Bridge
+  address, which lives on Windows, so the bridge sends its Scan and the stations' Connect through the helper
+  (`tunnel_proto` SCAN and STATION messages). Windows only delivers to that address from an address on the same
+  adapter, so the helper adds `.254` to the adapter (SkipAsSource) and talks to Ryujinx from there; from the PC's LAN
+  address, scans got no answer and the bridge never saw Ryujinx host. The `ldn` interface's MTU is 1400, and a
+  1500-byte packet from Windows crashed the bridge (`Errno 90 Message too long`) as soon as the Switch joined, so the
+  bridge now sends its MTU in CONFIG and the helper sets the adapter to match.
+  2026-12-01: Ryujinx 1.4.0 for Windows hosted Union Circle in Scarlet, and the Switch joined it,
+  with the bridge on a Steam Deck (W4). Trades, raids, Link Trade and longer sessions weren't tried yet.
+- [x] **W4 Bridge on another computer** — the helper connects to a bridge on a Linux computer on the home network
+  (`ldn_tunnel.py --bridge`), so the adapter can sit next to the Switch with the PC elsewhere. `windows/play.ps1
+  -Bridge deck` starts the bridge there over SSH and asks who hosts. `deck/stream.sh` (Stream with LDN Bridge) does it
+  the other way round for Moonlight: the Deck asks who hosts, starts the bridge and streams an app on the PC that runs
+  `play.ps1 -Bridge running`. Ryujinx for Windows exits when run as administrator, so `play.ps1` starts it through a
+  one-off scheduled task with normal rights. See `docs/WINDOWS.md`.
+  2026-12-01: worked for W3's Union Circle join, with the PC wired to the router, the Deck on Wi-Fi to an access point,
+  and Ryujinx streamed to the Deck with Moonlight from Stream with LDN Bridge. The USB hub holding the adapter on the
+  Deck disconnected several times before that; each time the bridge restarted by itself.
+  2026-12-01: a Pokémon Legends: Z-A Link Trade with a code worked the same way, Ryujinx 1.4.0 for Windows streamed
+  to the Deck from Stream with LDN Bridge. The Switch joined about 2 s after the PC's first hosting turn, so the
+  extra hop over the home network didn't make it miss the short Link Trade turns. No code changed.

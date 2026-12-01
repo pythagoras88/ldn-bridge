@@ -170,8 +170,23 @@ def unreadable_broadcasts() -> None:
           "earlier session causes this. Stop the bridge, unplug the adapter, plug it back in and start again.")
 
 
-async def emulator_hosts(cfg: Config, keys, settings: HostSettings) -> None:
-    """Phase 2 (docs/DESIGN.md). The session opens only while the emulator hosts, with the emulator's own data."""
+class LocalEmulator:
+    """The emulator on this computer, reached over loopback."""
+
+    def __init__(self, ip: str, port: int):
+        self.ip, self.port = ip, port
+
+    async def scan(self, timeout: float):
+        return await emulator_link.scan(self.ip, self.port, timeout)
+
+    async def hold_station(self, index: int, node) -> None:
+        await emulator_link.hold_station(self.ip, self.port, node)
+
+
+async def emulator_hosts(cfg: Config, keys, settings: HostSettings, windows: bool = False) -> None:
+    """Phase 2 (docs/DESIGN.md). The session opens only while the emulator hosts, with the emulator's own data.
+
+    windows: the emulator runs on a Windows PC, linked by windows/ldn_tunnel.py (docs/WINDOWS.md)."""
     if cfg.adapter_mac:
         print("Resetting the adapter...")
         if not await trio.to_thread.run_sync(adapter.reset, cfg.adapter_mac):
@@ -186,14 +201,29 @@ async def emulator_hosts(cfg: Config, keys, settings: HostSettings) -> None:
     async with ldn.create_network(param) as ap:
         ip = ap.participant().ip_address
         ap.set_accept_policy(ldn.ACCEPT_NONE)
-        print(f"Bridge ready on '{cfg.ifname}' at {ip}. Open the game on the emulator (Network Interface "
-              f"'{cfg.ifname}') and host a local session.")
         links: dict[int, trio.CancelScope] = {}
+        relay = None
+        if windows:
+            from .windows_link import WindowsLink
+
+            def node_macs() -> dict[str, bytes]:
+                return {p.ip_address: convert.mac_bytes(p.mac_address)
+                        for p in ap.info().participants[1:] if p.connected}
+
+            relay = WindowsLink(cfg.ifname, ip, ap.broadcast_address(), cfg.mitm_port, host_ip=lambda: ip,
+                                node_macs=node_macs, scan_response=None)
+            emulator = relay
+            print(f"Bridge ready at {ip}. Once the Windows helper has set its adapter to that address, open the game "
+                  "on the emulator and host a local session.")
+        else:
+            emulator = LocalEmulator(ip, cfg.mitm_port)
+            print(f"Bridge ready on '{cfg.ifname}' at {ip}. Open the game on the emulator (Network Interface "
+                  f"'{cfg.ifname}') and host a local session.")
 
         async def watch_emulator() -> None:
             tracker = HostTracker(misses_allowed=SCAN_MISSES_ALLOWED)
             while True:
-                info = await emulator_link.scan(ip, cfg.mitm_port, SCAN_SECONDS)
+                info = await emulator.scan(SCAN_SECONDS)
                 if tracker.update(info):
                     publish(ap, tracker.session)
                     s = tracker.session
@@ -210,7 +240,7 @@ async def emulator_hosts(cfg: Config, keys, settings: HostSettings) -> None:
             with trio.CancelScope() as scope:
                 links[index] = scope
                 try:
-                    await emulator_link.hold_station(ip, cfg.mitm_port, convert.node_from_participant(index, participant))
+                    await emulator.hold_station(index, convert.node_from_participant(index, participant))
                 except (OSError, trio.BrokenResourceError) as e:
                     log.warning("Lost the emulator connection for node %d: %s", index, e)
                 print(f"The emulator dropped node {index}.")
@@ -218,6 +248,8 @@ async def emulator_hosts(cfg: Config, keys, settings: HostSettings) -> None:
 
         try:
             async with trio.open_nursery() as nursery:
+                if relay is not None:
+                    nursery.start_soon(relay.run)
                 nursery.start_soon(watch_emulator)
                 while True:
                     ev = await ap.next_event()
@@ -230,4 +262,8 @@ async def emulator_hosts(cfg: Config, keys, settings: HostSettings) -> None:
                         if scope:
                             scope.cancel()
         finally:
-            wake_tap(ip)
+            if windows:
+                from .windows_link import wake
+                wake(cfg.ifname)
+            else:
+                wake_tap(ip)

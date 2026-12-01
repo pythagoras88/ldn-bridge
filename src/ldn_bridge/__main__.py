@@ -154,7 +154,7 @@ def cmd_bridge(cfg, args):
         settings = load_host_settings(cfg, args)
 
         async def host():
-            await bridge.emulator_hosts(cfg, ldn_side.load_keys(cfg), settings)
+            await bridge.emulator_hosts(cfg, ldn_side.load_keys(cfg), settings, windows=args.windows)
         hosting.run_session(lambda: trio.run(host))
         return
 
@@ -278,7 +278,7 @@ def main(argv=None):
     p.add_argument("--index", type=int)
     p.add_argument("--no-wait", action="store_true", help="join without waiting for Enter")
     p.add_argument("--windows", action="store_true",
-                   help="switch-hosts: the emulator runs on Windows, linked by windows/ldn_tunnel.py (docs/WSL.md)")
+                   help="the emulator runs on a Windows PC, linked by windows/ldn_tunnel.py (docs/WINDOWS.md)")
     p.add_argument("--capture", help="emulator-hosts: scan capture to copy (default: the newest in captures/)")
     p.add_argument("--scene", type=int, help="emulator-hosts: use the capture's session with this scene")
     p = sub.add_parser("mitm-scan", help="send an ldn_mitm Scan and decode replies (M3)")

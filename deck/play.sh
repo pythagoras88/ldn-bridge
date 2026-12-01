@@ -24,10 +24,7 @@ fi
 # mode = "ask": choose who hosts in a small window, by touch or trackpad in Game Mode. No answer in 15 s means the
 # emulator hosts.
 if [ -z "${LDN_MODE:-}" ] && [ "$(setting mode)" = ask ]; then
-  CHOICE="$(zenity --question --switch --title="LDN Bridge" --width=420 --timeout=15 \
-    --text="Who hosts the local session?\n\nThis computer: Union Circle, raids and Link Trade hosted here.\nSwitch: join a session the Switch hosts." \
-    --extra-button="This computer hosts" --extra-button="Switch hosts" 2>/dev/null)"
-  if [ "$CHOICE" = "Switch hosts" ]; then LDN_MODE=join; else LDN_MODE=host; fi
+  LDN_MODE="$(bash deck/ask_mode.sh)"
   export LDN_MODE
   echo "Mode: $LDN_MODE"
 fi

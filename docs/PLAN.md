@@ -19,7 +19,9 @@ table is in `docs/TESTING.md`.
 | Host mode by default | `deck/play.sh` asks who hosts (`mode = "ask"`), hosts with the game's ID from `config.toml`, and stops cleanly in under a second |
 | Poké Portal raids | The Tera Raid search outside Union Circle works whichever console hosts |
 | Link Trade | Ryujinx's short hosting turns reach the Switch, which joins one. With a code, partners find each other in about 14 s. |
+| Pokémon Legends: Z-A | A second game: Link Trade with a code in host mode, on Ryujinx 1.4.0, with only its own passphrase and ID in `config.toml` |
 | W1, W2 Windows through WSL | Ryujinx on Windows joins through the bridge in WSL 2. Paused until the Deck work is done. |
+| W3, W4 Ryujinx on a Windows PC, bridge on the Deck | Ryujinx for Windows hosts Union Circle and the Switch joins, with the bridge and adapter on a Deck next to the Switch and the game streamed to the Deck with Moonlight (`docs/WINDOWS.md`). |
 
 Not needed: **M2a** (an empty passphrase can't work, so M2b replaced it) and **M3b** (a fake host, made unnecessary by
 M4).
@@ -68,9 +70,6 @@ also costs a few seconds for the adapter reset and channel change.
 
 ## Later
 
-- **Pokémon Legends: Z-A.** Find out which local wireless play the Switch 1 version offers, capture its passphrase and
-  ID, and test it in host and join mode. It needs Ryujinx 1.4.0: 1.3.3 lacks an LDN call the game makes. Its Switch 2
-  Edition is a native Switch 2 game, which the emulator can't run.
-
 After the Deck works fully: other Linux computers, Windows through WSL (W1 and W2 work, but it isn't being developed
-now), other emulators and other games.
+now), other emulators and other games. For Ryujinx on a Windows PC with the bridge on the Deck (W3, W4), Link Trade works (Z-A); still to try:
+trades and raids in Scarlet, joining a session the Switch hosts, and a longer session.

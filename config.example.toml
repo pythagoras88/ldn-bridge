@@ -26,6 +26,15 @@ scene_id = -1
 [mitm]
 port = 11452
 
+[stream]
+# Used by deck/stream.sh ("Stream with LDN Bridge"): Ryujinx runs on a Windows PC and you stream it with Moonlight,
+# while the bridge runs here next to the Switch (docs/WINDOWS.md). host is the PC's name or address as Moonlight shows
+# it, and app is the app's name in the PC's streaming host (Sunshine, Apollo or a fork).
+host = ""
+app = "Ryujinx (LDN Bridge)"
+# Leave empty to use Moonlight from Flathub.
+moonlight = ""
+
 [launch]
 # "host": the game on the emulator hosts and the Switch joins. Works for every mode tested, including turn-based
 # searches like Link Trade. "join": the Switch hosts and the emulator joins. "ask": Play with LDN Bridge asks which,

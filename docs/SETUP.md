@@ -107,7 +107,7 @@ git apply --ignore-whitespace <project>/docs/patches/ryujinx-1.3.3-capture-passp
 dotnet publish -c Release -r linux-x64 -o publish -p:Version=1.3.3 -p:DebugType=embedded -p:SourceRevisionId=m2b -p:ExtraDefineConstants=DISABLE_UPDATER src/Ryujinx --self-contained
 ```
 For the Ryubing 1.4.0 source, use the .NET 10 SDK and the 1.4.0 patch, which only records the passphrase, because
-1.4.0's package sources are already right. This build is untested:
+1.4.0's package sources are already right. This build has captured a passphrase:
 ```bash
 git apply --ignore-whitespace <project>/docs/patches/ryujinx-1.4.0-capture-passphrase.patch
 dotnet publish -c Release -r linux-x64 -o publish -p:Version=1.4.0 -p:DebugType=embedded -p:SourceRevisionId=m2b -p:ExtraDefineConstants=DISABLE_UPDATER src/Ryujinx --self-contained

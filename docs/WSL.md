@@ -3,6 +3,7 @@
 The bridge can run inside WSL 2 on Windows 11, with the USB adapter passed through by `usbipd-win`, for Ryujinx
 running on Windows. A small helper, `windows/ldn_tunnel.py`, gives Windows a network adapter on the Switch's network
 and relays it to the bridge. This is newer and less tested than the Linux setup: see W1 and W2 in `docs/MILESTONES.md`.
+The same helper can instead reach a bridge on a Linux computer next to the Switch, with no WSL: see `docs/WINDOWS.md`.
 
 Tested with an MT7612U adapter (Alfa AWUS036ACM), WSL kernel `6.18.33.1-microsoft-standard-WSL2`, Ubuntu 24.04,
 usbipd-win 5.3.0, Wintun 0.14.1, Python 3.14 for Windows and Ryujinx 1.3.3 for Windows.
@@ -58,13 +59,15 @@ folder, with the path to your copy of this project:
 @echo off
 powershell -NoProfile -ExecutionPolicy Bypass -File "<project>\windows\play.ps1" -Ryujinx "%~dp0Ryujinx.exe"
 ```
-Add `-Game "<path to game file>"` to open a game straight away. Before opening local multiplayer in the game, wait
-until the helper window says `Adapter 'LDN Bridge' set to 169.254.x.x`.
+It asks who hosts: Ryujinx (`host`) or the Switch (`join`). Add `-Mode host` or `-Mode join` to skip the question,
+and `-Game "<path to game file>"` to open a game straight away. Before opening local multiplayer in the game, wait
+until the helper window says `Adapter 'LDN Bridge' set to 169.254.x.x`. Hosting from Ryujinx this way is untested.
 
 By hand:
 1. Host a local multiplayer session on the Switch, close to the adapter.
 2. In Ubuntu: `bash ~/ldn-bridge/wsl/bridge_windows.sh`. It keeps looking for the session and rejoins after a
-   disconnect, until Ctrl+C.
+   disconnect, until Ctrl+C. For Ryujinx to host instead, run `bash ~/ldn-bridge/wsl/bridge_windows.sh host`, and
+   host in the game on Ryujinx in step 4.
 3. Close Ryujinx. In Terminal (Admin), from the project folder: `python windows\ldn_tunnel.py`. It creates the
    **LDN Bridge** adapter, adds a Windows Firewall rule for inbound traffic on that adapter only, and sets Ryujinx's
    Mode to `ldn_mitm`, Network Interface to **LDN Bridge**, and Guest Internet Access off. Ctrl+C removes the adapter.
