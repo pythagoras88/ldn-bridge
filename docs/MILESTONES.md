@@ -229,5 +229,6 @@ compatibility notes.
   and Ryujinx streamed to the Deck with Moonlight from Stream with LDN Bridge. The USB hub holding the adapter on the
   Deck disconnected several times before that; each time the bridge restarted by itself.
   2026-12-01: a Pokémon Legends: Z-A Link Trade with a code worked the same way, Ryujinx 1.4.0 for Windows streamed
-  to the Deck from Stream with LDN Bridge. The Switch joined about 2 s after the PC's first hosting turn, so the
+  to the Deck from Stream with LDN Bridge, and so did a trade back in the same session. The Switch joined about 2 s
+  after the PC's first hosting turn, so the
   extra hop over the home network didn't make it miss the short Link Trade turns. No code changed.

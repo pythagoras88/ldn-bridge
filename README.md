@@ -2,7 +2,7 @@
 
 # LDN Bridge
 
-**Local wireless play between an unmodified Nintendo Switch and a Linux PC running Ryujinx.**
+**Local wireless play between an unmodified Nintendo Switch and Ryujinx, on a Linux PC or streamed to one from Windows.**
 
 ![Testing only](https://img.shields.io/badge/status-testing%20only-red)
 ![Provided as is](https://img.shields.io/badge/provided-as%20is-lightgrey)
@@ -31,7 +31,7 @@
 - **Either side can host.** The emulator hosts by default, and the Switch joins. Join mode handles sessions the Switch
   hosts.
 - **Turn-based searches work.** Searches where both consoles look for each other, like a Link Trade with a code,
-  connected in about 14 seconds in testing.
+  connected in 2 to 14 seconds in testing, depending on the game.
 - **One shortcut.** **Play with LDN Bridge** asks who hosts, starts the bridge and the emulator, and stops the bridge when
   you close the game. It works from Steam Deck Game Mode.
 - **Self-healing adapter.** The bridge resets the USB adapter before hosting, finds it again whatever its number, and
@@ -69,7 +69,7 @@ and membership are translated. Game traffic passes through unchanged.
 | **Emulator** | Ryujinx with `ldn_mitm` mode. Ryubing 1.3.3 is the tested build; 1.4.0 has worked for Link Trades. |
 | **Optional** | A Windows PC to run Ryujinx on instead, streamed to the Linux PC. See [Streaming from a Windows PC](#streaming-from-a-windows-pc). |
 | **Game and keys** | Your own, dumped from your own Switch running custom firmware, with compatible updates on both sides |
-| **Once per game** | The .NET 9 SDK, to capture the game's local wireless passphrase |
+| **Once per game** | The .NET 9 SDK (Ryujinx 1.3.3) or .NET 10 SDK (1.4.0), to build the capture that records the game's local wireless passphrase |
 
 ## Quick start
 
@@ -157,7 +157,7 @@ local_communication_id = ""          # the game's ID, needed by host mode
 
 [launch]
 mode = "ask"                         # "ask", "host" or "join"
-emulator = "~/Applications/ryujinx-1.3.3-x64.AppImage"
+emulator = "~/Applications/ryujinx-1.4.0-x64.AppImage"
 game = "~/Games/your-game.nsp"       # empty opens the emulator's game list
 ```
 
@@ -278,6 +278,8 @@ python -m ldn_bridge traffic               # count the kinds of game traffic cro
 bash deck/bridge.sh start|stop|watch       # run the bridge as a background service
 bash deck/play.sh                          # bridge plus emulator; stops when the emulator closes
 LDN_MODE=join bash deck/play.sh            # the same, joining a session the Switch hosts
+bash deck/stream.sh                        # bridge for a Windows PC, plus a Moonlight stream of it ([stream])
+LDN_WINDOWS=1 bash deck/bridge.sh start    # bridge for a Windows PC only (docs/WINDOWS.md)
 ```
 
 Unit tests run on Windows or Linux. The ones that need the `ldn` library or Linux networking skip elsewhere:
@@ -326,8 +328,8 @@ CLAUDE.md         project rules and context for Claude Code
 Copyright (C) 2026 pythagoras88. Licensed under the [GNU General Public License v3.0](LICENSE).
 
 This project depends on `ldn` and `python-netlink`, which are GPLv3. `src/ldn_bridge/mitm_proto.py` implements a protocol
-described in the `ldn_mitm` (GPLv2) and Ryujinx (MIT) sources. The patch in `docs/patches/` modifies MIT-licensed Ryujinx
-code.
+described in the `ldn_mitm` (GPLv2) and Ryujinx (MIT) sources. The patches in `docs/patches/` modify MIT-licensed
+Ryujinx code.
 
 This is an unofficial project and isn't affiliated with or endorsed by Nintendo, The Pokémon Company or any game
 publisher. All trademarks belong to their owners. It's provided as is, for testing only, and only with a game and keys you
