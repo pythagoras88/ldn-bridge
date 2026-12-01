@@ -134,8 +134,9 @@ anything from the docs' examples: check the phy, MAC, paths and versions on thei
 - `src/ldn_bridge/packets.py`, `tunnel_proto.py` — Ethernet/ARP/IPv4 helpers and the relay's framing. Pure Python,
   unit-tested.
 - `scripts/wsl_sync.sh` — copies the project into WSL, like `deploy.sh` does for the Deck.
-- `docs/patches/` — Ryujinx 1.3.3 patch: captures the passphrase and repoints moved package sources. Apply it with
-  `git apply --ignore-whitespace`.
+- `docs/patches/` — Ryujinx patches that capture the passphrase. The 1.3.3 one also repoints moved package sources;
+  the 1.4.0 one (.NET 10) doesn't need to. Apply with `git apply --ignore-whitespace`. 1.4.0's `LdnMitm/` code is
+  unchanged from 1.3.3, and a Link Trade worked on it.
 - `third_party/` — gitignored, never deployed, and may not exist: local read-only sources of `ldn_mitm`, `LDN` and
   Ryubing. Check real behaviour there when it's present.
 - `tests/test_control_plane.py` needs Linux and trio, so it skips on Windows. The `ldn` library can't import on Windows

@@ -187,6 +187,9 @@ compatibility notes.
     like Link Trade. When the raid ended, the Switch closed its session (reason 6) and the bridge went back to scanning.
   - 2026-11-27: Ryujinx crashed while closing after the game was quit and the adapter unplugged (a .NET worker thread
     aborted while writing a core dump). The order of the two isn't known.
+  - 2026-11-30: a Link Trade worked with Ryujinx 1.4.0 on the Deck, started from the Play with LDN Bridge shortcut.
+    1.4.0's ldn_mitm code is unchanged from 1.3.3, and the bridge needed no change. The first try failed because the
+    USB hub holding the adapter disconnected, not because of 1.4.0.
 
 ## Windows through WSL
 - [x] **W1 Radio from WSL** — the adapter, passed through by `usbipd-win`, scans and joins a Switch's session from WSL 2.

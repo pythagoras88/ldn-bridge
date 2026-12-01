@@ -73,6 +73,18 @@ Without NetworkManager, stop your network manager from using the adapter yoursel
 
 ## 3. Set up the emulator
 - Use a Ryujinx build that has **Settings > Network > Multiplayer > Mode: ldn_mitm**. Ryubing 1.3.3 is tested.
+  Ryubing 1.4.0 has worked for a Link Trade: its ldn_mitm code is the same as 1.3.3's, and it adds LDN support some
+  newer games need.
+  The installer uses the newest Ryujinx AppImage in your home folder. To try another one without changing
+  `config.toml`, start it with `LDN_EMULATOR=~/Applications/ryujinx-1.4.0-x64.AppImage bash deck/play.sh`, or set
+  `emulator` under `[launch]` to keep it.
+- 1.4.0 updates `~/.config/Ryujinx/Config.json` to a newer format, and 1.3.3 can't read it: 1.3.3 then replaces it with
+  defaults, which turns Multiplayer Mode off and forgets your game folders and controller. Copy `Config.json` before
+  trying 1.4.0, and put that copy back before starting 1.3.3 again.
+- On a Steam Deck, Game Mode hides the Deck's own controller from games and gives them **Steam Virtual Gamepad**
+  instead. If Ryujinx was last set up outside Steam, Player 1 may be bound to **Steam Deck Controller**, and the game
+  then sees no controller in Game Mode. In **Settings > Input**, pick **Steam Virtual Gamepad** for Player 1. In 1.4.0
+  you can also assign both to Player 1 and turn on Dynamic Input Swap, so it works both ways.
 - Use your own game and keys, dumped from your own Switch running custom firmware.
 - Use a game update compatible with the one on the Switch.
 - Turn **Guest Internet Access** off.
@@ -94,6 +106,13 @@ moved. Run this from your copy of that source, where `<project>` is the path to 
 git apply --ignore-whitespace <project>/docs/patches/ryujinx-1.3.3-capture-passphrase.patch
 dotnet publish -c Release -r linux-x64 -o publish -p:Version=1.3.3 -p:DebugType=embedded -p:SourceRevisionId=m2b -p:ExtraDefineConstants=DISABLE_UPDATER src/Ryujinx --self-contained
 ```
+For the Ryubing 1.4.0 source, use the .NET 10 SDK and the 1.4.0 patch, which only records the passphrase, because
+1.4.0's package sources are already right. This build is untested:
+```bash
+git apply --ignore-whitespace <project>/docs/patches/ryujinx-1.4.0-capture-passphrase.patch
+dotnet publish -c Release -r linux-x64 -o publish -p:Version=1.4.0 -p:DebugType=embedded -p:SourceRevisionId=m2b -p:ExtraDefineConstants=DISABLE_UPDATER src/Ryujinx --self-contained
+```
+
 Copy `publish` to `~/ryujinx-m2b` on the Linux computer and run `Ryujinx.sh`. Set Mode to `ldn_mitm`, then host a session
 in the game using local communication. `~/ldn-passphrase.txt` then contains a line ending in `passphrase=<hex>`.
 

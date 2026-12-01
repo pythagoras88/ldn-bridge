@@ -63,7 +63,7 @@ and membership are translated. Game traffic passes through unchanged.
 | --- | --- |
 | **Computer** | A Linux PC with Python 3.11 or later. A Steam Deck works. |
 | **Adapter** | A USB Wi-Fi adapter with monitor mode and injection, and a Linux driver. See [Tested with](#tested-with). |
-| **Emulator** | Ryujinx with `ldn_mitm` mode. Ryubing 1.3.3 is the tested build. |
+| **Emulator** | Ryujinx with `ldn_mitm` mode. Ryubing 1.3.3 is the tested build; 1.4.0 has worked for a Link Trade. |
 | **Game and keys** | Your own, dumped from your own Switch running custom firmware, with compatible updates on both sides |
 | **Once per game** | The .NET 9 SDK, to capture the game's local wireless passphrase |
 
@@ -192,7 +192,7 @@ mode, compatible updates on both sides, and the right session ID. [Testing notes
 | **Doesn't work** | In host mode, joining a raid the Switch hosts outside Union Circle: host it on the emulator, or choose **Switch hosts**. |
 | **Computer** | Steam Deck on SteamOS 3.9.5 |
 | **Adapter** | Alfa AWUS036ACM Long-Range Dual-Band AC1200 USB 3.0 (MT7612U chip) |
-| **Emulator** | Ryujinx 1.3.3 |
+| **Emulator** | Ryujinx 1.3.3, and 1.4.0 for a Link Trade |
 
 Everything else is untested, including Link Trade without a code, other games, the original Switch, and other Linux
 computers. [Testing notes](docs/TESTING.md#tested-so-far) has the full list.
@@ -201,7 +201,8 @@ computers. [Testing notes](docs/TESTING.md#tested-so-far) has the full list.
 
 - **Longer sessions.** A full Link Battle and a 30-minute session in host mode.
 - **Pokémon Legends: Z-A.** Planned: find out which local wireless play the Switch 1 version offers, capture its
-  passphrase and ID, and test it through the bridge. Not tested yet.
+  passphrase and ID, and test it through the bridge. It needs Ryujinx 1.4.0, the first version that runs its local
+  play. Not tested yet.
 - **One mode for everything.** Let the bridge switch between hosting and joining by itself, which needs a network
   interface that stays in place while the adapter changes role.
 - **Steam Deck polish.** Keep the Deck's built-in Wi-Fi connected in Game Mode with the adapter plugged in at boot, and
@@ -274,7 +275,7 @@ install.sh        one-step setup on the Linux computer
 deck/             setup and launch scripts for the Linux computer
 scripts/          deploy and run helpers for working from Windows (Git Bash)
 docs/             setup, testing notes, plan, design, protocol notes and milestones
-docs/patches/     Ryujinx 1.3.3 patch for capturing a game's passphrase
+docs/patches/     Ryujinx 1.3.3 and 1.4.0 patches for capturing a game's passphrase
 tests/            unit tests
 windows/, wsl/    Ryujinx on Windows through WSL 2 (works, but paused; see docs/WSL.md)
 CLAUDE.md         project rules and context for Claude Code

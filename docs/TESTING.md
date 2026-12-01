@@ -69,7 +69,7 @@ network details.
 ## Tested so far
 
 **Setup:** Steam Deck on SteamOS 3.9.5, Alfa AWUS036ACM Long-Range Dual-Band AC1200 USB 3.0 adapter (MT7612U chip,
-2.4 GHz and 5 GHz, 2x 5 dBi antennas), and Ryujinx 1.3.3.
+2.4 GHz and 5 GHz, 2x 5 dBi antennas), and Ryujinx 1.3.3 (1.4.0 where noted).
 
 **Game:** Pokémon Scarlet v4.0.0 on the Steam Deck, with Pokémon Violet hosting on a Switch 2.
 
@@ -97,6 +97,8 @@ network details.
 | Tera Raid Battle search from the Poké Portal, emulator hosts | Works | `bridge emulator-hosts`: the emulator's player hosted a raid at a den with a Link Code, and the Switch searched with it from the Poké Portal. The raid finished on both. The bridge copies the emulator's scene (7 for a raid, 5 for Union Circle) into the hosted session. |
 | Joining from the emulator on the first try | Fails sometimes | Ryujinx 1.3.3 can log `Failed to connect.` and then `LdnProxyTCPClient connected!`, and the game stops with error 2203-0064. This is on the emulator's side. Search or join again. |
 | Sessions over about 30 minutes | Untested | |
+| Ryujinx 1.4.0 controller in Game Mode | Works | After running 1.4.0 outside Steam, Player 1 was bound to Steam Deck Controller and the game saw no controller in Game Mode. Assigning Steam Virtual Gamepad and Steam Deck Controller to Player 1, with Dynamic Input Swap on, fixed it. |
+| Ryujinx 1.4.0 with the bridge | Works | A Link Trade worked from the Play with LDN Bridge shortcut, with no change to the bridge. Other features weren't retested on 1.4.0. Its ldn_mitm code (`LdnMitm/`) is unchanged from 1.3.3, and `Initialize LanDiscovery using IP` is still logged. It adds the LDN calls newer games make (`CreateClientProcessMonitor`, `SetProtocol`), which its release notes say Pokémon Legends: Z-A needs. Its config format is version 73, and `multiplayer_mode` and `multiplayer_lan_interface_id` keep their names. The passphrase build uses `docs/patches/ryujinx-1.4.0-capture-passphrase.patch` and .NET 10. |
 | Steam Deck Game Mode | Works | Joined Union Circle from the Play with LDN Bridge shortcut and stayed connected for about 40 minutes |
 | Deck's built-in Wi-Fi while in Game Mode | Fails | With the USB adapter plugged in at boot, the built-in Wi-Fi stayed disconnected for the whole session. The bridge wasn't affected. See M5 in `docs/MILESTONES.md`. |
 | Windows 11 with WSL 2: scan and join | Works | Bridge only, no emulator. Same adapter passed through by usbipd-win. See `docs/WSL.md`. |
