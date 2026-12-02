@@ -316,6 +316,12 @@ CLAUDE.md         project rules and context for Claude Code
 - `scripts/deploy.sh` never copies `config.toml`, and `.gitignore` excludes it.
 - Don't stop NetworkManager if you're connected over Wi-Fi. `deck/nm_unmanage.sh` only excludes the adapter.
 
+## Related projects
+
+- **[Ryujinx-NxLdn](https://starforgejo.dev/archive/ryujinx-nx-ldn)** by TSR Berry: an older, unfinished experiment, now archived, with the same goal and a different
+  approach. It builds local wireless into a Ryujinx fork that drives the Wi-Fi adapter itself. LDN Bridge is a
+  standalone bridge for an unmodified Ryujinx in `ldn_mitm` mode, and isn't based on it.
+
 ## Credits
 
 - [kinnay/LDN](https://github.com/kinnay/LDN), the local wireless library this project is built on

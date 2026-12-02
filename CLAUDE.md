@@ -76,6 +76,8 @@ anything from the docs' examples: check the phy, MAC, paths and versions on thei
   file: `sed -E "s/passphrase=.*/passphrase=(hidden)/" ~/ldn-passphrase.txt`. It exists only on the user's own computers.
 - Never help anyone obtain or dump games, firmware or keys, and never add those files to the project. Don't say where to
   get Ryujinx or Ryubing, and don't add links to them. The only Ryubing link is the wiki credit in `README.md`.
+  The exception is the Ryujinx-NxLdn link under "Related projects" in `README.md`, which the project owner chose to
+  keep: it points to that older related project, not to a Ryujinx download.
 - The project is testing only and provided as is. Don't add wording that asks for feedback, results or contributions.
 - Never commit or deploy `config.toml` values that contain secrets to anywhere other than the user's own computers.
 - Commands that need root on the Deck (setcap, NetworkManager config, `ip link`) are in `deck/*.sh`. Ask the user before
